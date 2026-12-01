@@ -1,0 +1,20 @@
+[package]
+name = "openvoice-acceptance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "OpenVoice acceptance: formant engine, tract, LF source and voice delivery regressions owned by this product"
+
+[dev-dependencies]
+media-voice = { workspace = true }
+media-render = { workspace = true, default-features = false, features = ["voice-export"] }
+media-codec = { workspace = true }
+media-types = { workspace = true }
+media-dsp = { workspace = true }
+atlas-cloud = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

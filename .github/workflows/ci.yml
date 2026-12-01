@@ -25,6 +25,10 @@ jobs:
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
       - run: pnpm install
+      # Formant engine, tract, LF source and voice delivery regressions that
+      # used to run inside boost.rs; they exercise this product's pinned
+      # public surface.
+      - run: cargo test -p openvoice-acceptance
       - run: pnpm run build
       - run: pnpm run verify
       - run: node packages/open-voice/dist/cli/main.js verify examples/demo.json --json
