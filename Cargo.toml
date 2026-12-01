@@ -19,14 +19,14 @@ wae = { git = "https://github.com/doki-land/wae-framework.git", rev = "f92f818fd
 # The singing-voice domain, the scene-free voice export entry and the shared
 # sample rate live in the media.rs tree. The revision is pinned to a full
 # 40-character commit so this repo builds from exactly one upstream source.
-media-voice = { git = "https://github.com/oovm/boost.rs.git", rev = "fc1619cb3a0454875439667952fdadf74bdc7048" }
-media-render = { git = "https://github.com/oovm/boost.rs.git", rev = "fc1619cb3a0454875439667952fdadf74bdc7048", default-features = false, features = ["voice-export"] }
-media-harness = { git = "https://github.com/oovm/boost.rs.git", rev = "fc1619cb3a0454875439667952fdadf74bdc7048" }
-media-types = { git = "https://github.com/oovm/boost.rs.git", rev = "fc1619cb3a0454875439667952fdadf74bdc7048" }
-media-codec = { git = "https://github.com/oovm/boost.rs.git", rev = "fc1619cb3a0454875439667952fdadf74bdc7048" }
-media-dsp = { git = "https://github.com/oovm/boost.rs.git", rev = "fc1619cb3a0454875439667952fdadf74bdc7048" }
-atlas-cloud = { git = "https://github.com/oovm/boost.rs.git", rev = "fc1619cb3a0454875439667952fdadf74bdc7048" }
-boost-collection = { git = "https://github.com/oovm/boost.rs.git", rev = "fc1619cb3a0454875439667952fdadf74bdc7048" }
+media-voice = { git = "https://github.com/oovm/boost.rs.git", rev = "2e74530d5e6ccdae0c3c9cbb1e42dad945714eaf" }
+media-render = { git = "https://github.com/oovm/boost.rs.git", rev = "2e74530d5e6ccdae0c3c9cbb1e42dad945714eaf", default-features = false, features = ["voice-export"] }
+media-harness = { git = "https://github.com/oovm/boost.rs.git", rev = "2e74530d5e6ccdae0c3c9cbb1e42dad945714eaf" }
+media-types = { git = "https://github.com/oovm/boost.rs.git", rev = "2e74530d5e6ccdae0c3c9cbb1e42dad945714eaf" }
+media-codec = { git = "https://github.com/oovm/boost.rs.git", rev = "2e74530d5e6ccdae0c3c9cbb1e42dad945714eaf" }
+media-dsp = { git = "https://github.com/oovm/boost.rs.git", rev = "2e74530d5e6ccdae0c3c9cbb1e42dad945714eaf" }
+atlas-cloud = { git = "https://github.com/oovm/boost.rs.git", rev = "2e74530d5e6ccdae0c3c9cbb1e42dad945714eaf" }
+boost-collection = { git = "https://github.com/oovm/boost.rs.git", rev = "2e74530d5e6ccdae0c3c9cbb1e42dad945714eaf" }
 
 [profile.release]
 lto = true
