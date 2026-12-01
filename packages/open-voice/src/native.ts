@@ -6,8 +6,6 @@
  */
 import { createRequire } from 'node:module';
 import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 
@@ -91,9 +89,7 @@ export function platformKey(platform = process.platform, arch = process.arch): P
 function candidates(key: PlatformKey): string[] {
     const override = process.env.OPEN_VOICE_NATIVE;
     const scoped = `@wae/open-voice-${key}`;
-    const here = path.dirname(fileURLToPath(import.meta.url));
-    const local = path.resolve(here, '..', '..', `open-voice-${key}`);
-    const packages = [scoped, local];
+    const packages = [scoped];
     return override ? [override, ...packages] : packages;
 }
 
