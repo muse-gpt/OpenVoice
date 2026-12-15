@@ -34,5 +34,8 @@ jobs:
       # public surface.
       - run: cargo test -p openvoice-acceptance
       - run: pnpm run build
+      # The script splitter is the one remote-engine path that needs no
+      # network, so the author surface is gated on every host through it.
+      - run: node --test packages/open-voice/test/readaloud.test.ts
       - run: pnpm run verify
       - run: node packages/open-voice/dist/cli/main.js verify examples/demo.json --json

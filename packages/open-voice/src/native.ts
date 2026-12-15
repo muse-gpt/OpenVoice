@@ -42,6 +42,13 @@ export interface NativeWordTiming {
     text: string;
 }
 
+/** One chunk of a split script, with its place on the whole-script timeline. */
+export interface NativeSynthChunk {
+    text: string;
+    atMs: number;
+    durationMs: number;
+}
+
 /** The upstream `BackendCapability` shape, as the native side serializes it. */
 export interface NativeVoiceBackend {
     id: string;
@@ -73,7 +80,12 @@ export interface NativeBinding {
         ratePercent?: number;
         wordBoundaries?: boolean;
         out: string;
-    }): { out: string; bytes: number; timings: NativeWordTiming[] };
+        /** Declaring this splits the script and synthesizes every chunk. */
+        maxChars?: number;
+        gapMs?: number;
+    }): { out: string; bytes: number; timings: NativeWordTiming[]; chunks?: NativeSynthChunk[] };
+    /** Splits a script without calling any engine. */
+    splitScript(options: { text: string; maxChars?: number; gapMs?: number }): { chunks: Array<{ text: string; chars: number }> };
     parseWordTimings(options: { srt: string }): { timings: NativeWordTiming[] };
 }
 

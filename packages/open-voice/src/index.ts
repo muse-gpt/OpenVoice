@@ -254,6 +254,44 @@ export interface RemoteSynthesis {
     out: string;
     bytes: number;
     timings: WordTiming[];
+    /** Chunks in order; present only when the request declared `maxChars`. */
+    chunks?: SynthChunk[];
+}
+
+/** One chunk of a long script, without any audio yet. */
+export interface ScriptChunk {
+    text: string;
+    /** Unicode scalar count of `text`. */
+    chars: number;
+}
+
+/** Chunk budget for a long script. */
+export interface ScriptLimits {
+    /** Maximum characters per chunk; defaults to the shared 180. */
+    maxChars?: number;
+    /** Pause between chunks in milliseconds, written into the timeline only. */
+    gapMs?: number;
+}
+
+/** One synthesized chunk and its place on the whole-script timeline. */
+export interface SynthChunk {
+    text: string;
+    /** Start in milliseconds, after the earlier chunks and pauses. */
+    atMs: number;
+    /** Measured length of this chunk's own audio. */
+    durationMs: number;
+}
+
+/**
+ * Splits a long script into synthesized chunks without calling any engine.
+ *
+ * Sentences break at sentence marks; an over-long sentence breaks at commas,
+ * colons or spaces and only then by characters. The text is never rewritten, so
+ * the chunks concatenate back to the normalized input. Empty text and a zero
+ * budget throw instead of returning nothing.
+ */
+export function splitScript(text: string, limits: ScriptLimits = {}): ScriptChunk[] {
+    return native.splitScript({ text, ...limits }).chunks;
 }
 
 /**
@@ -264,6 +302,10 @@ export interface RemoteSynthesis {
  * token is retried once with the server's clock, and a second refusal fails —
  * nothing falls back to another voice. No Python and no external binary are
  * involved on this path.
+ *
+ * Declaring `maxChars` splits a long script: every chunk is synthesized with
+ * the same voice and rate, the stream is written as one MP3 and `chunks`
+ * reports where each piece starts and how long its measured audio is.
  */
 export function synthesizeRemote(options: {
     text: string;
@@ -271,6 +313,8 @@ export function synthesizeRemote(options: {
     ratePercent?: number;
     wordBoundaries?: boolean;
     out: string;
+    maxChars?: number;
+    gapMs?: number;
 }): RemoteSynthesis {
     return native.synthesizeRemote(options);
 }

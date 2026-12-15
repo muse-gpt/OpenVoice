@@ -192,12 +192,62 @@ fn readaloud_capability(ctx: CallContext) -> Result<JsValue> {
     json_to_js(ctx.env(), &value)
 }
 
+/// Splits a long script into synthesized chunks without calling any engine.
+///
+/// Argument: `{ text, maxChars?, gapMs? }`. Returns `{ chunks: [{ text, chars }] }`.
+/// The split follows sentence marks and then soft breaks inside an over-long
+/// sentence; the text is never rewritten, so the chunks concatenate back to the
+/// normalized input. Useful for previewing pagination before paying for audio.
+#[function(js_name = "splitScript")]
+fn split_script(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx
+        .args()
+        .first()
+        .copied()
+        .ok_or_else(|| Error::new("splitScript requires an options object"))?;
+    let text = arg.get_named("text")?.as_string()?;
+    let limits = read_script_limits(arg)?;
+    let chunks = media_voice::split_script(&text, limits).map_err(map_domain_error)?;
+    let values: Vec<serde_json::Value> = chunks
+        .iter()
+        .map(|chunk| serde_json::json!({ "text": chunk, "chars": chunk.chars().count() }))
+        .collect();
+    json_to_js(ctx.env(), &serde_json::json!({ "chunks": values }))
+}
+
+/// Reads `maxChars` and `gapMs`, defaulting to the shared `ScriptLimits`.
+fn read_script_limits(arg: JsValue) -> Result<media_voice::ScriptLimits> {
+    let default = media_voice::ScriptLimits::default();
+    Ok(media_voice::ScriptLimits {
+        max_chars: script_number(arg, "maxChars")?.map_or(default.max_chars, |value| value as usize),
+        gap_ms: script_number(arg, "gapMs")?.map_or(default.gap_ms, |value| value as u64),
+    })
+}
+
+/// Reads an optional non-negative number.
+///
+/// `undefined` and `null` mean "not set"; any other non-numeric value is a
+/// contract violation instead of a silently defaulted limit.
+fn script_number(arg: JsValue, name: &str) -> Result<Option<f64>> {
+    let value = arg.get_named(name)?;
+    if value.is_undefined()? {
+        return Ok(None);
+    }
+    match value.as_f64() {
+        Ok(number) if number >= 0.0 => Ok(Some(number)),
+        Ok(_) => Err(Error::new(format!("{name} must be a non-negative number"))),
+        Err(_) => Ok(None),
+    }
+}
+
 /// Synthesizes speech through the Edge readaloud service, in native Rust.
 ///
-/// Argument: `{ text, voice, ratePercent?, wordBoundaries?, out }`. The
-/// request goes out over the workspace WebSocket stack and the returned MP3
+/// Argument: `{ text, voice, ratePercent?, wordBoundaries?, out, maxChars?, gapMs? }`.
+/// The request goes out over the workspace WebSocket stack and the returned MP3
 /// is written to `out`; word or sentence boundaries come back in absolute
 /// stream time. A refused token is retried once with the server's clock.
+/// With `maxChars` the script is split, every chunk is synthesized with the same
+/// voice and rate, and `chunks` reports each chunk's start and measured length.
 /// No Python and no external binary are involved.
 #[function(js_name = "synthesizeRemote")]
 fn synthesize_remote(ctx: CallContext) -> Result<JsValue> {
@@ -211,25 +261,39 @@ fn synthesize_remote(ctx: CallContext) -> Result<JsValue> {
     let rate = arg.get_named("ratePercent")?.as_f64().unwrap_or(0.0) as i32;
     let word_boundaries = arg.get_named("wordBoundaries")?.as_bool().unwrap_or(true);
     let out = arg.get_named("out")?.as_string()?;
+    let long = script_number(arg, "maxChars")?.is_some();
 
     let request = media_voice::readaloud::SynthesisRequest { text, voice, rate_percent: rate, word_boundaries };
-    let synthesis = media_voice::readaloud::synthesize(&request).map_err(map_domain_error)?;
+    let (mp3, timings, chunks) = if long {
+        let limits = read_script_limits(arg)?;
+        let synthesis = media_voice::synthesize_long(&request, limits, media_voice::readaloud::synthesize).map_err(map_domain_error)?;
+        let chunks: Vec<serde_json::Value> = synthesis
+            .chunks
+            .iter()
+            .map(|chunk| serde_json::json!({ "text": chunk.text, "atMs": chunk.at_ms, "durationMs": chunk.duration_ms }))
+            .collect();
+        (synthesis.mp3, synthesis.timings, Some(chunks))
+    }
+    else {
+        let synthesis = media_voice::readaloud::synthesize(&request).map_err(map_domain_error)?;
+        (synthesis.mp3, synthesis.timings, None)
+    };
 
     if let Some(parent) = std::path::Path::new(&out).parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| Error::new(format!("cannot create output directory: {e}")))?;
         }
     }
-    std::fs::write(&out, &synthesis.mp3).map_err(|e| Error::new(format!("cannot write {out}: {e}")))?;
-    let timings: Vec<serde_json::Value> = synthesis
-        .timings
+    std::fs::write(&out, &mp3).map_err(|e| Error::new(format!("cannot write {out}: {e}")))?;
+    let timings: Vec<serde_json::Value> = timings
         .iter()
         .map(|timing| serde_json::json!({ "startMs": timing.start_ms, "endMs": timing.end_ms, "text": timing.text }))
         .collect();
-    json_to_js(
-        ctx.env(),
-        &serde_json::json!({ "out": out, "bytes": synthesis.mp3.len(), "timings": timings }),
-    )
+    let mut value = serde_json::json!({ "out": out, "bytes": mp3.len(), "timings": timings });
+    if let Some(chunks) = chunks {
+        value["chunks"] = serde_json::Value::Array(chunks);
+    }
+    json_to_js(ctx.env(), &value)
 }
 
 /// Reads the `{ backend, request }` pair with the upstream serde shapes.
@@ -358,5 +422,6 @@ register_module![
     voice_request_fingerprint,
     readaloud_capability,
     synthesize_remote,
+    split_script,
     parse_word_timings
 ];

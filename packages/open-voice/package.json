@@ -22,6 +22,7 @@
     ],
     "scripts": {
         "build": "tsc -p tsconfig.json",
+        "test": "node --test test/readaloud.test.ts",
         "typecheck": "tsc -p tsconfig.json --noEmit"
     },
     "keywords": [
