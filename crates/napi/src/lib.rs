@@ -2,7 +2,7 @@
 //!
 //! Orthogonal small exports — one function per capability, library first:
 //! - [`version`]: binary version for host verification.
-//! - [`vowel_table`] / [`onset_table`]: the contract's capability tables,
+//! - [`vowel_table`] / [`onset_table`] / [`coda_table`]: the contract's capability tables,
 //!   read from the single upstream source (`media.voice`), never hand-copied.
 //! - [`validate_spec`]: check a spec without rendering.
 //! - [`song_info`]: derive duration/syllable count without rendering.
@@ -18,7 +18,7 @@
 #![deny(missing_docs)]
 
 use media_types::SAMPLE_RATE;
-use media_voice::{Onset, VoiceSpec, Vowel};
+use media_voice::{Coda, Onset, VoiceSpec, Vowel};
 use wae::{CallContext, Env, Error, JsValue, Result, function, register_module};
 
 /// Library version used by `@wae/open-voice` to verify the native binary.
@@ -43,6 +43,16 @@ fn onset_table(ctx: CallContext) -> Result<JsValue> {
     let names: Vec<serde_json::Value> = Onset::ALL
         .iter()
         .map(|onset| serde_json::Value::String(onset.as_str().to_owned()))
+        .collect();
+    json_to_js(ctx.env(), &serde_json::Value::Array(names))
+}
+
+/// The contracted nasal coda classes, in canonical order.
+#[function(js_name = "codaTable")]
+fn coda_table(ctx: CallContext) -> Result<JsValue> {
+    let names: Vec<serde_json::Value> = Coda::ALL
+        .iter()
+        .map(|coda| serde_json::Value::String(coda.as_str().to_owned()))
         .collect();
     json_to_js(ctx.env(), &serde_json::Value::Array(names))
 }
@@ -340,6 +350,7 @@ register_module![
     version,
     vowel_table,
     onset_table,
+    coda_table,
     validate_spec,
     song_info,
     render_song,

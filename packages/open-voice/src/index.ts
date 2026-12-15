@@ -21,11 +21,16 @@ export type Vowel = 'a' | 'e' | 'i' | 'o' | 'u';
  */
 export type Onset = 's' | 't' | 'n' | 'r' | 'w' | 'y' | 'f';
 
+/** Nasal coda classes that close a syllable. */
+export type Coda = 'n' | 'm' | 'ng';
+
 export interface Syllable {
     /** Onset consonant class; omit to sing the vowel alone. */
     onset?: Onset;
     /** The vowel the syllable settles on. */
     vowel: Vowel;
+    /** Nasal coda; omit to end on the open vowel. */
+    coda?: Coda;
     /** Fundamental frequency in Hz, 40..1200. */
     pitch: number;
     /** Duration in beats at the song tempo, 0.05..8. */
@@ -97,6 +102,11 @@ export function listVowels(): VowelInfo[] {
 /** The contracted onset consonant classes, in canonical order. */
 export function listOnsets(): Onset[] {
     return native.onsetTable() as Onset[];
+}
+
+/** The contracted nasal coda classes, in canonical order. */
+export function listCodas(): Coda[] {
+    return native.codaTable() as Coda[];
 }
 
 /**

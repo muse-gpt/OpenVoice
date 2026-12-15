@@ -60,6 +60,7 @@ export interface NativeBinding {
     version(): string;
     vowelTable(): NativeVowelRow[];
     onsetTable(): string[];
+    codaTable(): string[];
     validateSpec(options: { spec: string }): true;
     songInfo(options: { spec: string }): NativeSongInfo;
     renderSong(options: { spec: string; out: string }): NativeRenderResult;

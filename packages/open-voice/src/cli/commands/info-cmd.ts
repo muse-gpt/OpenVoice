@@ -1,6 +1,6 @@
 import type { Cli } from '@wae/commander';
 
-import { listOnsets, listVowels, nativeVersion } from '../../index.js';
+import { listCodas, listOnsets, listVowels, nativeVersion } from '../../index.js';
 
 export function registerInfoCommand(cli: Cli): void {
     cli.command('info', 'cli.cmd.info')
@@ -8,8 +8,9 @@ export function registerInfoCommand(cli: Cli): void {
         .action((options) => {
             const vowels = listVowels();
             const onsets = listOnsets();
+            const codas = listCodas();
             if (options.json === true) {
-                console.log(JSON.stringify({ version: nativeVersion(), vowels, onsets }, null, 2));
+                console.log(JSON.stringify({ version: nativeVersion(), vowels, onsets, codas }, null, 2));
                 return 0;
             }
             console.log(`open-voice ${nativeVersion()}`);
@@ -18,6 +19,7 @@ export function registerInfoCommand(cli: Cli): void {
                 console.log(`  ${row.vowel}: ${row.formants.join(' / ')}`);
             }
             console.log(`onsets: ${onsets.join(' ')}`);
+            console.log(`codas: ${codas.join(' ')}`);
             return 0;
         });
 }
