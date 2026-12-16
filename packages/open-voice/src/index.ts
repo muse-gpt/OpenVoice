@@ -527,6 +527,10 @@ export interface SynthChunk {
     assetAtMs: number;
     /** Measured length of this chunk's own audio. */
     durationMs: number;
+    /** Byte offset of this chunk's MP3 frames inside the written stream. */
+    mp3Start: number;
+    /** Byte length of this chunk's MP3 frames. */
+    mp3Len: number;
 }
 
 /**
@@ -629,4 +633,32 @@ export function synthesizeRemote(options: {
     gapMs?: number;
 }): RemoteSynthesis {
     return native.synthesizeRemote(options);
+}
+
+/**
+ * Re-synthesizes one chunk of a previously split long script in place.
+ *
+ * Feed back the `chunks` and `timings` from the earlier call plus the written
+ * `mp3File`; only the chunk at `index` is requested again. Its bytes are spliced
+ * into the stream and the later chunks and word boundaries shift by the measured
+ * difference, so the segments before it keep their exact bytes and identity and
+ * the pauses are never added twice. The rewritten stream is written to `out` and
+ * the refreshed `chunks`/`timings` come back. This is the local-redo path: fix one
+ * sentence without re-speaking the whole script.
+ */
+export function resynthesizeChunk(options: {
+    text: string;
+    voice: string;
+    ratePercent?: number;
+    wordBoundaries?: boolean;
+    mp3File: string;
+    out: string;
+    index: number;
+    chunks: SynthChunk[];
+    timings: WordTiming[];
+    maxChars?: number;
+    gapMs?: number;
+}): RemoteSynthesis {
+    const { chunks, timings, ...rest } = options;
+    return native.resynthesizeChunk({ ...rest, chunks: JSON.stringify(chunks), timings: JSON.stringify(timings) });
 }

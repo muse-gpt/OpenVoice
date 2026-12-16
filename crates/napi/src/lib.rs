@@ -357,6 +357,8 @@ fn synthesize_remote(ctx: CallContext) -> Result<JsValue> {
                     "atMs": chunk.at_ms,
                     "assetAtMs": chunk.asset_at_ms,
                     "durationMs": chunk.duration_ms,
+                    "mp3Start": chunk.mp3_start,
+                    "mp3Len": chunk.mp3_len,
                 })
             })
             .collect();
@@ -381,6 +383,115 @@ fn synthesize_remote(ctx: CallContext) -> Result<JsValue> {
     if let Some(chunks) = chunks {
         value["chunks"] = serde_json::Value::Array(chunks);
     }
+    json_to_js(ctx.env(), &value)
+}
+
+/// Re-synthesizes one chunk of a previously split long script in place.
+///
+/// Argument: `{ text, voice, ratePercent?, wordBoundaries?, mp3File, index, out,
+/// chunks, timings, maxChars?, gapMs? }`. `chunks` and `timings` are the JSON the
+/// earlier `synthesizeRemote` returned and `mp3File` is that written stream. Only
+/// the chunk at `index` is requested again; its bytes are spliced into the stream
+/// and the later chunks and word boundaries shift by the measured difference, so
+/// the segments before it keep their exact bytes and identity. The rewritten MP3
+/// goes to `out` and the refreshed `chunks`/`timings` come back. The recorded text
+/// must still match the split of `text`, otherwise nothing is consumed.
+#[function(js_name = "resynthesizeChunk")]
+fn resynthesize_chunk(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx.args().first().copied().ok_or_else(|| Error::new("resynthesizeChunk requires an options object"))?;
+    let text = arg.get_named("text")?.as_string()?;
+    let voice = arg.get_named("voice")?.as_string()?;
+    let rate = arg.get_named("ratePercent")?.as_f64().unwrap_or(0.0) as i32;
+    let word_boundaries = arg.get_named("wordBoundaries")?.as_bool().unwrap_or(true);
+    let mp3_file = arg.get_named("mp3File")?.as_string()?;
+    let out = arg.get_named("out")?.as_string()?;
+    let index = arg.get_named("index")?.as_f64().map_err(|_| Error::new("resynthesizeChunk needs a numeric index"))? as usize;
+    let limits = read_script_limits(arg)?;
+    let mp3 = std::fs::read(&mp3_file).map_err(|e| Error::new(format!("cannot read {mp3_file}: {e}")))?;
+    let chunks_json = arg.get_named("chunks")?.as_string()?;
+    let timings_json = arg.get_named("timings")?.as_string()?;
+    let chunks: Vec<media_voice::SynthChunk> = serde_json::from_str::<Vec<serde_json::Value>>(&chunks_json)
+        .map_err(|e| Error::new(format!("invalid chunks: {e}")))?
+        .iter()
+        .map(|value| {
+            let number = |key: &str| -> Result<u64> {
+                value.get(key).and_then(serde_json::Value::as_u64).ok_or_else(|| Error::new(format!("chunk member `{key}` must be an integer")))
+            };
+            Ok(media_voice::SynthChunk {
+                text: value
+                    .get("text")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(|| Error::new("chunk needs a text"))?
+                    .to_owned(),
+                at_ms: number("atMs")?,
+                asset_at_ms: number("assetAtMs")?,
+                duration_ms: number("durationMs")? as u32,
+                mp3_start: number("mp3Start")? as usize,
+                mp3_len: number("mp3Len")? as usize,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let timings: Vec<media_voice::bridge::WordTiming> = serde_json::from_str::<Vec<serde_json::Value>>(&timings_json)
+        .map_err(|e| Error::new(format!("invalid timings: {e}")))?
+        .iter()
+        .map(|value| {
+            let number = |key: &str| -> Result<u64> {
+                value.get(key).and_then(serde_json::Value::as_u64).ok_or_else(|| Error::new(format!("timing member `{key}` must be an integer")))
+            };
+            Ok(media_voice::bridge::WordTiming {
+                start_ms: number("startMs")?,
+                end_ms: number("endMs")?,
+                text: value
+                    .get("text")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(|| Error::new("timing needs a text"))?
+                    .to_owned(),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut synthesis = media_voice::LongSynthesis {
+        chunks: chunks
+            .into_iter()
+            .map(|c| media_voice::SynthChunk {
+                text: c.text,
+                at_ms: c.at_ms,
+                asset_at_ms: c.asset_at_ms,
+                duration_ms: c.duration_ms,
+                mp3_start: c.mp3_start,
+                mp3_len: c.mp3_len,
+            })
+            .collect(),
+        mp3,
+        timings,
+    };
+    let request = media_voice::readaloud::SynthesisRequest { text, voice, rate_percent: rate, word_boundaries };
+    media_voice::replace_chunk(&mut synthesis, &request, limits, index, media_voice::readaloud::synthesize).map_err(map_domain_error)?;
+    if let Some(parent) = std::path::Path::new(&out).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| Error::new(format!("cannot create output directory: {e}")))?;
+        }
+    }
+    std::fs::write(&out, &synthesis.mp3).map_err(|e| Error::new(format!("cannot write {out}: {e}")))?;
+    let out_timings: Vec<serde_json::Value> = synthesis
+        .timings
+        .iter()
+        .map(|timing| serde_json::json!({ "startMs": timing.start_ms, "endMs": timing.end_ms, "text": timing.text }))
+        .collect();
+    let out_chunks: Vec<serde_json::Value> = synthesis
+        .chunks
+        .iter()
+        .map(|chunk| {
+            serde_json::json!({
+                "text": chunk.text,
+                "atMs": chunk.at_ms,
+                "assetAtMs": chunk.asset_at_ms,
+                "durationMs": chunk.duration_ms,
+                "mp3Start": chunk.mp3_start,
+                "mp3Len": chunk.mp3_len,
+            })
+        })
+        .collect();
+    let value = serde_json::json!({ "out": out, "bytes": synthesis.mp3.len(), "timings": out_timings, "chunks": out_chunks });
     json_to_js(ctx.env(), &value)
 }
 
@@ -666,6 +777,7 @@ register_module![
     voice_request_fingerprint,
     readaloud_capability,
     synthesize_remote,
+    resynthesize_chunk,
     split_script,
     plan_narration,
     parse_word_timings

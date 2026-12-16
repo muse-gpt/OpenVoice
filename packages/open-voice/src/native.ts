@@ -92,6 +92,8 @@ export interface NativeSynthChunk {
     atMs: number;
     assetAtMs: number;
     durationMs: number;
+    mp3Start: number;
+    mp3Len: number;
 }
 
 /** The upstream `BackendCapability` shape, as the native side serializes it. */
@@ -174,6 +176,20 @@ export interface NativeBinding {
         maxChars?: number;
         gapMs?: number;
     }): { out: string; bytes: number; timings: NativeWordTiming[]; chunks?: NativeSynthChunk[] };
+    /** Re-synthesizes one recorded chunk in place. */
+    resynthesizeChunk(options: {
+        text: string;
+        voice: string;
+        ratePercent?: number;
+        wordBoundaries?: boolean;
+        mp3File: string;
+        out: string;
+        index: number;
+        chunks: string;
+        timings: string;
+        maxChars?: number;
+        gapMs?: number;
+    }): { out: string; bytes: number; timings: NativeWordTiming[]; chunks: NativeSynthChunk[] };
     /** Splits a script without calling any engine. */
     splitScript(options: { text: string; maxChars?: number; gapMs?: number }): { chunks: Array<{ text: string; chars: number }> };
     /** Plans a narration script into timed segments without calling any engine. */
