@@ -96,6 +96,22 @@ export interface NativeVoiceBackend {
     billing: { kind: string; unit?: string };
 }
 
+/** One evaluated candidate from the native routing entry. */
+export interface NativeRouteCandidate {
+    id: string;
+    accepted: boolean;
+    reason: string | null;
+    execution: NativeVoiceBackend['execution'];
+    billing: NativeVoiceBackend['billing'];
+    timing: string;
+}
+
+/** The native routing report: every candidate in the caller's order. */
+export interface NativeRouteReport {
+    candidates: NativeRouteCandidate[];
+    selected: string | null;
+}
+
 export interface NativeBinding {
     version(): string;
     vowelTable(): NativeVowelRow[];
@@ -111,6 +127,8 @@ export interface NativeBinding {
     alignSong(options: { spec: string }): NativeAlignment;
     renderSong(options: { spec: string; out: string }): NativeRenderResult;
     checkVoiceRequest(options: { backend: string; request: string }): true;
+    /** Picks one declared backend for a request under an explicit policy. */
+    resolveVoiceBackend(options: { backends: string; request: string; policy?: string }): NativeRouteReport;
     voiceRequestFingerprint(options: { backend: string; request: string }): string;
     readaloudCapability(): NativeVoiceBackend;
     synthesizeRemote(options: {

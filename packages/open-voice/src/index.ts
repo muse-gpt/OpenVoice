@@ -376,6 +376,59 @@ export function voiceRequestFingerprint(backend: VoiceBackend, request: VoiceReq
     return native.voiceRequestFingerprint({ backend: JSON.stringify(backend), request: JSON.stringify(request) });
 }
 
+/**
+ * Which execution, billing and timing options a route may pick.
+ *
+ * Every flag defaults to `false`: a caller that writes no policy gets the local
+ * engine only. Remote, bridged, metered and unofficial backends are opt-in.
+ */
+export interface VoiceRoutePolicy {
+    allowRemote?: boolean;
+    allowBridged?: boolean;
+    allowMetered?: boolean;
+    allowUnofficial?: boolean;
+    /** Lowest acceptable timing granularity; defaults to no requirement. */
+    minTiming?: VoiceTiming;
+}
+
+/** One candidate's verdict, with the refusal reason when it was not accepted. */
+export interface VoiceRouteCandidate {
+    id: string;
+    accepted: boolean;
+    reason: string | null;
+    execution: VoiceExecution;
+    billing: VoiceCostModel;
+    timing: VoiceTiming;
+}
+
+/** The whole routing outcome: every candidate in the order it was declared. */
+export interface VoiceRouteReport {
+    /** The first accepted backend id. */
+    selected: string | null;
+    candidates: VoiceRouteCandidate[];
+}
+
+/**
+ * Picks one declared backend for a request under an explicit policy.
+ *
+ * Candidates are evaluated in the declared order and the first accepted one is
+ * selected, so the same catalogue and policy always resolve to the same engine.
+ * A refused candidate keeps its reason in the report. When nothing accepts the
+ * request the call throws and lists every refusal — it never falls back to a
+ * backend the caller did not allow.
+ */
+export function resolveVoiceBackend(
+    backends: VoiceBackend[],
+    request: VoiceRequest,
+    policy: VoiceRoutePolicy = {},
+): VoiceRouteReport {
+    return native.resolveVoiceBackend({
+        backends: JSON.stringify(backends),
+        request: JSON.stringify(request),
+        policy: JSON.stringify(policy),
+    }) as VoiceRouteReport;
+}
+
 /** One word or phrase boundary measured by the engine. */
 export interface WordTiming {
     startMs: number;

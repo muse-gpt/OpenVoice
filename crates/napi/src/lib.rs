@@ -7,6 +7,8 @@
 //! - [`validate_spec`]: check a spec without rendering.
 //! - [`song_info`]: derive duration/syllable count without rendering.
 //! - [`render_song`]: render a spec to a WAV file.
+//! - [`resolve_voice_backend`]: pick a declared backend for a request under an
+//!   explicit policy, listing every refusal when none accepts it.
 //!
 //! This layer only maps JS values onto the upstream entries: serde
 //! deserialization of [`media_voice::VoiceSpec`] and the scene-free
@@ -370,6 +372,50 @@ fn synthesize_remote(ctx: CallContext) -> Result<JsValue> {
     json_to_js(ctx.env(), &value)
 }
 
+/// Routes a request to one declared backend under an explicit policy.
+///
+/// Argument: `{ backends: string, request: string, policy?: string }`, all JSON
+/// in the JS authoring shape. Returns `{ selected, candidates }` where every
+/// candidate carries its verdict and, when refused, the reason. Nothing falls
+/// back: when no declaration accepts the request this rejects with the stable
+/// `unsupported_platform:` prefix and lists every refusal by backend id.
+#[function(js_name = "resolveVoiceBackend")]
+fn resolve_voice_backend(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx
+        .args()
+        .first()
+        .copied()
+        .ok_or_else(|| Error::new("resolveVoiceBackend requires an options object"))?;
+    let backends = parse_backends(arg.get_named("backends")?.as_string()?)?;
+    let request = parse_request(arg.get_named("request")?.as_string()?)?;
+    let policy_arg = arg.get_named("policy")?;
+    let policy = if policy_arg.is_undefined()? {
+        media_voice::RoutePolicy::default()
+    }
+    else {
+        parse_policy(policy_arg.as_string()?)?
+    };
+    let (_backend, report) = media_voice::pick(&backends, &request, &policy).map_err(map_domain_error)?;
+    let value = serde_json::to_value(&report).map_err(|e| Error::new(format!("routing: {e}")))?;
+    json_to_js(ctx.env(), &value)
+}
+
+/// Parses a JSON array of backend declarations with the upstream serde shapes.
+fn parse_backends(json: String) -> Result<Vec<media_voice::BackendCapability>> {
+    let value: serde_json::Value = serde_json::from_str(&json)
+        .map_err(|e| map_domain_error(media_types::Error::invalid_input(format!("backends: {e}"))))?;
+    serde_json::from_value(snake_keys(value))
+        .map_err(|e| map_domain_error(media_types::Error::invalid_input(format!("backends: {e}"))))
+}
+
+/// Parses a routing policy; an unknown key is a contract violation, not a default.
+fn parse_policy(json: String) -> Result<media_voice::RoutePolicy> {
+    let value: serde_json::Value = serde_json::from_str(&json)
+        .map_err(|e| map_domain_error(media_types::Error::invalid_input(format!("policy: {e}"))))?;
+    serde_json::from_value(snake_keys(value))
+        .map_err(|e| map_domain_error(media_types::Error::invalid_input(format!("policy: {e}"))))
+}
+
 /// Reads the `{ backend, request }` pair with the upstream serde shapes.
 fn read_backend_request(ctx: &CallContext) -> Result<(media_voice::BackendCapability, media_voice::VoiceRequest)> {
     let arg = ctx
@@ -496,6 +542,7 @@ register_module![
     align_song,
     render_song,
     check_voice_request,
+    resolve_voice_backend,
     voice_request_fingerprint,
     readaloud_capability,
     synthesize_remote,
