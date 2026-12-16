@@ -75,6 +75,25 @@ export interface VoiceSpec {
      * two rests at one position is rejected.
      */
     rests?: Rest[];
+    /**
+     * Sections that override the tempo, volume or formant scale from a
+     * syllable on. Omitted keeps one setting for the whole song; a section
+     * past the lyric, two sections at one index or a section that overrides
+     * nothing is rejected.
+     */
+    sections?: VoiceSection[];
+}
+
+/** One song section: the overrides that apply from a syllable on. */
+export interface VoiceSection {
+    /** First syllable the section covers, 0..syllable count. */
+    from: number;
+    /** Tempo in beats per minute, 20..400; omitted keeps the song tempo. */
+    tempoBpm?: number;
+    /** Volume, 0..1; omitted keeps the song volume. */
+    volume?: number;
+    /** Formant scale, 0.5..2; omitted keeps the song scale. */
+    formantScale?: number;
 }
 
 /** A breath point: silence before that syllable index, in beats. */
