@@ -448,6 +448,38 @@ fn decode_take(bytes: &[u8]) -> std::result::Result<(u32, Vec<[f32; 2]>), media_
     Err(media_types::Error::invalid_input("convert input is not a readable WAV take"))
 }
 
+/// Plans a narration script into timed segments without calling any engine.
+///
+/// Argument: `{ text, maxChars?, msPerChar?, sentenceGapMs?, clauseGapMs?,
+/// paragraphGapMs? }`. Returns `{ segments, chars, speechMs, pauseMs, totalMs }`
+/// where every segment carries its text, its start, its estimated duration and
+/// the pause that follows it. Blank lines split paragraphs, sentence marks split
+/// sentences and an over budget sentence breaks at commas or spaces without
+/// rewriting the text, so the segments concatenate back to the script.
+#[function(js_name = "planNarration")]
+fn plan_narration(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx
+        .args()
+        .first()
+        .copied()
+        .ok_or_else(|| Error::new("planNarration requires an options object"))?;
+    let text = arg.get_named("text")?.as_string()?;
+    let defaults = media_voice::NarrationLimits::default();
+    let number = |name: &str, fallback: u64| -> u64 {
+        arg.get_named(name).ok().and_then(|value| value.as_f64().ok()).filter(|value| *value >= 0.0).map_or(fallback, |value| value as u64)
+    };
+    let limits = media_voice::NarrationLimits {
+        max_chars: number("maxChars", defaults.max_chars as u64) as usize,
+        ms_per_char: number("msPerChar", defaults.ms_per_char),
+        sentence_gap_ms: number("sentenceGapMs", defaults.sentence_gap_ms),
+        clause_gap_ms: number("clauseGapMs", defaults.clause_gap_ms),
+        paragraph_gap_ms: number("paragraphGapMs", defaults.paragraph_gap_ms),
+    };
+    let plan = media_voice::plan_narration(&text, limits).map_err(map_domain_error)?;
+    let value = serde_json::to_value(&plan).map_err(|e| Error::new(format!("narration: {e}")))?;
+    json_to_js(ctx.env(), &value)
+}
+
 /// Routes a request to one declared backend under an explicit policy.
 ///
 /// Argument: `{ backends: string, request: string, policy?: string }`, all JSON
@@ -624,5 +656,6 @@ register_module![
     readaloud_capability,
     synthesize_remote,
     split_script,
+    plan_narration,
     parse_word_timings
 ];

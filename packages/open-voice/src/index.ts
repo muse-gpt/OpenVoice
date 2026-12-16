@@ -539,6 +539,70 @@ export function splitScript(text: string, limits: ScriptLimits = {}): ScriptChun
     return native.splitScript({ text, ...limits }).chunks;
 }
 
+/** One narration segment and its place on the plan timeline. */
+export interface NarrationSegment {
+    index: number;
+    text: string;
+    chars: number;
+    /** Start in milliseconds from the top of the script. */
+    atMs: number;
+    /** Estimated speaking time for this segment. */
+    durationMs: number;
+    /** Silence after this segment; the last segment is zero. */
+    pauseMs: number;
+}
+
+/** A narration script cut into timed segments, before any engine is chosen. */
+export interface NarrationPlan {
+    segments: NarrationSegment[];
+    chars: number;
+    speechMs: number;
+    pauseMs: number;
+    totalMs: number;
+}
+
+/** How a narration script is cut and timed. */
+export interface NarrationLimits {
+    /** Maximum characters per segment; defaults to the shared 120. */
+    maxChars?: number;
+    /** Reading time per character in milliseconds; defaults to 220. */
+    msPerChar?: number;
+    /** Pause after a sentence; defaults to 260. */
+    sentenceGapMs?: number;
+    /** Pause inside a long sentence; defaults to 120. */
+    clauseGapMs?: number;
+    /** Pause after a paragraph; defaults to 520. */
+    paragraphGapMs?: number;
+}
+
+/**
+ * Plans a narration script into timed segments without calling any engine.
+ *
+ * Blank lines split paragraphs, sentence marks split sentences and a sentence
+ * over the character budget breaks at commas, colons or spaces. The text is
+ * never rewritten, so the segments concatenate back to the script, and every
+ * segment fits one synthesis request. The pause after a segment follows the
+ * break that produced it, and the start time accumulates the earlier segments
+ * and pauses, so `totalMs` is always `speechMs` plus `pauseMs`.
+ */
+export function planNarration(text: string, limits: NarrationLimits = {}): NarrationPlan {
+    const plan = native.planNarration({ text, ...limits });
+    return {
+        segments: plan.segments.map((segment) => ({
+            index: segment.index,
+            text: segment.text,
+            chars: segment.chars,
+            atMs: segment.at_ms,
+            durationMs: segment.duration_ms,
+            pauseMs: segment.pause_ms,
+        })),
+        chars: plan.chars,
+        speechMs: plan.speech_ms,
+        pauseMs: plan.pause_ms,
+        totalMs: plan.total_ms,
+    };
+}
+
 /**
  * Synthesizes speech through the Edge readaloud service in native Rust.
  *

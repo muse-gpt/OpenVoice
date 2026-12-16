@@ -123,6 +123,25 @@ export interface NativeRouteReport {
     selected: string | null;
 }
 
+/** One narration segment, as the native planner reports it. */
+export interface NativeNarrationSegment {
+    index: number;
+    text: string;
+    chars: number;
+    at_ms: number;
+    duration_ms: number;
+    pause_ms: number;
+}
+
+/** The native narration plan. */
+export interface NativeNarrationPlan {
+    segments: NativeNarrationSegment[];
+    chars: number;
+    speech_ms: number;
+    pause_ms: number;
+    total_ms: number;
+}
+
 export interface NativeBinding {
     version(): string;
     vowelTable(): NativeVowelRow[];
@@ -156,6 +175,15 @@ export interface NativeBinding {
     }): { out: string; bytes: number; timings: NativeWordTiming[]; chunks?: NativeSynthChunk[] };
     /** Splits a script without calling any engine. */
     splitScript(options: { text: string; maxChars?: number; gapMs?: number }): { chunks: Array<{ text: string; chars: number }> };
+    /** Plans a narration script into timed segments without calling any engine. */
+    planNarration(options: {
+        text: string;
+        maxChars?: number;
+        msPerChar?: number;
+        sentenceGapMs?: number;
+        clauseGapMs?: number;
+        paragraphGapMs?: number;
+    }): NativeNarrationPlan;
     parseWordTimings(options: { srt: string }): { timings: NativeWordTiming[] };
 }
 
