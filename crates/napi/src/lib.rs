@@ -66,6 +66,49 @@ fn validate_spec(ctx: CallContext) -> Result<JsValue> {
     ctx.env().boolean(true)
 }
 
+/// Every built-in voice style, in catalogue order.
+///
+/// The style table lives in `media.voice::bank`; this entry only serializes it.
+/// A style is a bundle of synthesis parameters (formant scale, breath, vibrato,
+/// gain) — there are no samples or weights behind it.
+#[function(js_name = "voiceStyles")]
+fn voice_styles(ctx: CallContext) -> Result<JsValue> {
+    let value = serde_json::json!(media_voice::STYLES.iter().map(style_value).collect::<Vec<_>>());
+    json_to_js(ctx.env(), &value)
+}
+
+/// Resolves one voice style by name.
+///
+/// Argument: `{ name }`. An unknown name rejects with the stable
+/// `invalid_input:` prefix, so hosts resolve the catalogue upstream instead of
+/// carrying their own copy of the parameters.
+#[function(js_name = "resolveVoiceStyle")]
+fn resolve_voice_style(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx
+        .args()
+        .first()
+        .copied()
+        .ok_or_else(|| Error::new("resolveVoiceStyle requires an options object"))?;
+    let name = arg.get_named("name")?.as_string()?;
+    let style = media_voice::style(&name).ok_or_else(|| {
+        map_domain_error(media_types::Error::invalid_input(format!("unknown voice style: {name}")))
+    })?;
+    json_to_js(ctx.env(), &style_value(style))
+}
+
+/// The wire shape of one style row, shared by the list and the resolve entry.
+fn style_value(style: &media_voice::VoiceStyle) -> serde_json::Value {
+    serde_json::json!({
+        "name": style.name,
+        "description": style.description,
+        "formant_scale": style.formant_scale,
+        "breath": style.breath,
+        "vibrato_rate_hz": style.vibrato_rate_hz,
+        "vibrato_depth": style.vibrato_depth,
+        "volume": style.volume,
+    })
+}
+
 /// Derives duration and syllable count from a spec without rendering.
 #[function(js_name = "songInfo")]
 fn song_info(ctx: CallContext) -> Result<JsValue> {
@@ -446,6 +489,8 @@ register_module![
     vowel_table,
     onset_table,
     coda_table,
+    voice_styles,
+    resolve_voice_style,
     validate_spec,
     song_info,
     align_song,

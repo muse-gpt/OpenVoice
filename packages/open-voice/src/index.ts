@@ -55,6 +55,12 @@ export interface VoiceSpec {
     breath?: number;
     /** Overall gain, 0..1 (default 0.8). */
     volume?: number;
+    /**
+     * Formant scale, 0.5..2 (default 1). Above one sounds smaller and
+     * brighter, below one deeper and broader. It changes the timbre only,
+     * never the timeline.
+     */
+    formantScale?: number;
     /** Random seed for the breath stream (default 1). */
     seed?: number;
     /**
@@ -102,6 +108,20 @@ export interface Alignment {
     /** Empty when the spec declares no words. */
     words: AlignedWord[];
     syllables: SyllableTiming[];
+}
+
+/**
+ * One named voice style: a bundle of synthesis parameters with no samples or
+ * weights behind it. Applying a style only changes the timbre.
+ */
+export interface VoiceStyle {
+    name: string;
+    description: string;
+    formantScale: number;
+    breath: number;
+    vibratoRateHz: number;
+    vibratoDepth: number;
+    volume: number;
 }
 
 /** One vowel with its formant centres (F1, F2, F3) in Hz. */
@@ -163,6 +183,38 @@ export function listCodas(): Coda[] {
  */
 export function validateSong(spec: VoiceSpec): true {
     return native.validateSpec({ spec: JSON.stringify(spec) });
+}
+
+/** Every built-in voice style, in catalogue order. */
+export function listVoiceStyles(): VoiceStyle[] {
+    return native.voiceStyles().map((row) => ({
+        name: row.name,
+        description: row.description,
+        formantScale: row.formant_scale,
+        breath: row.breath,
+        vibratoRateHz: row.vibrato_rate_hz,
+        vibratoDepth: row.vibrato_depth,
+        volume: row.volume,
+    }));
+}
+
+/**
+ * Applies a named voice style to a song, returning a new spec.
+ *
+ * Syllables, timing, seed and lyric words are preserved, so the same song
+ * renders at the same length with a different timbre. An unknown style name
+ * throws with an `invalid_input:`-prefixed error from the native table instead
+ * of silently falling back to the unstyled voice.
+ */
+export function withStyle(spec: VoiceSpec, name: string): VoiceSpec {
+    const style = native.resolveVoiceStyle({ name });
+    return {
+        ...spec,
+        formantScale: style.formant_scale,
+        breath: style.breath,
+        volume: style.volume,
+        vibrato: { rateHz: style.vibrato_rate_hz, depth: style.vibrato_depth, delayS: spec.vibrato?.delayS ?? 0.12 },
+    };
 }
 
 /** Derives duration and syllable count from a spec without rendering. */

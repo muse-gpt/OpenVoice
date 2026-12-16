@@ -28,6 +28,17 @@ export interface NativeSyllableTiming {
     end: number;
 }
 
+/** Raw voice-style row from the native style table. */
+export interface NativeVoiceStyle {
+    name: string;
+    description: string;
+    formant_scale: number;
+    breath: number;
+    vibrato_rate_hz: number;
+    vibrato_depth: number;
+    volume: number;
+}
+
 /** Raw word time from the native alignment entry. */
 export interface NativeAlignedWord {
     text: string;
@@ -92,6 +103,10 @@ export interface NativeBinding {
     codaTable(): string[];
     validateSpec(options: { spec: string }): true;
     songInfo(options: { spec: string }): NativeSongInfo;
+    /** The built-in voice-style table. */
+    voiceStyles(): NativeVoiceStyle[];
+    /** One style row, resolved upstream; an unknown name is an error. */
+    resolveVoiceStyle(options: { name: string }): NativeVoiceStyle;
     /** Exact syllable and word times of a song spec. */
     alignSong(options: { spec: string }): NativeAlignment;
     renderSong(options: { spec: string; out: string }): NativeRenderResult;
