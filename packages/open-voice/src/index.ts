@@ -303,6 +303,44 @@ export function renderSong(spec: VoiceSpec, out: string): RenderedSong {
     };
 }
 
+/** One converted take: the written file, its frame count and its measured level. */
+export interface ConvertedVoice {
+    out: string;
+    bytes: number;
+    /** Sample rate read from the input file, stamped into the output. */
+    sampleRate: number;
+    /** Sample frames written, equal to the input's frame count. */
+    frames: number;
+    seconds: number;
+    /** FNV-1a of the written WAV bytes. */
+    fingerprint: string;
+    level: LevelStats;
+}
+
+/**
+ * Converts the timbre of a recorded take while keeping its pitch and timing.
+ *
+ * The take is decoded through the built-in codec, its spectral envelope is
+ * warped by `formantScale` and the result is written as mono PCM16 at the rate
+ * the input declared. Because the glottal period comes from the take itself,
+ * notes, pauses and vibrato stay where they were — only the formants move.
+ *
+ * `formantScale` runs `0.5` to `2` and defaults to `1`, which reproduces the
+ * take exactly. `breath` mixes in noise scaled from the take's own level, and
+ * `smoothHz` is the envelope bandwidth the formants are read from (`200` to
+ * `2000`, default `500`). Out-of-range values and an unreadable input throw
+ * instead of being clamped.
+ */
+export function convertVoice(options: {
+    input: string;
+    out: string;
+    formantScale?: number;
+    breath?: number;
+    smoothHz?: number;
+}): ConvertedVoice {
+    return native.convertVoice(options) as ConvertedVoice;
+}
+
 /** Native library version, used by hosts to verify the binary. */
 export function nativeVersion(): string {
     return native.version();

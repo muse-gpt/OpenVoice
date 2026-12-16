@@ -12,6 +12,7 @@ description = "Node-API surface for OpenVoice"
 crate-type = ["cdylib"]
 
 [dependencies]
+media-codec = { workspace = true }
 media-harness = { workspace = true }
 media-voice = { workspace = true }
 media-render = { workspace = true }

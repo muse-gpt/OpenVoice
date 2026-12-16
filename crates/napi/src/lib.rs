@@ -9,6 +9,7 @@
 //! - [`render_song`]: render a spec to a WAV file.
 //! - [`resolve_voice_backend`]: pick a declared backend for a request under an
 //!   explicit policy, listing every refusal when none accepts it.
+//! - [`convert_voice`]: convert the timbre of a take while keeping its pitch.
 //!
 //! This layer only maps JS values onto the upstream entries: serde
 //! deserialization of [`media_voice::VoiceSpec`] and the scene-free
@@ -372,6 +373,81 @@ fn synthesize_remote(ctx: CallContext) -> Result<JsValue> {
     json_to_js(ctx.env(), &value)
 }
 
+/// Converts the timbre of a recorded take while keeping its pitch and timing.
+///
+/// Argument: `{ input, out, formantScale?, breath?, smoothHz? }`. `input` is a WAV
+/// file (PCM16, PCM24 or 32-bit float, mono or stereo) and the converted take is
+/// written to `out` as PCM16 mono at the declared rate. The take is decoded and
+/// encoded through `media.codec`, so no external tool is involved; the stereo
+/// channels are summed to mono before conversion.
+///
+/// `formantScale` moves the spectral envelope without touching the glottal
+/// period, so the pitch, note lengths and pauses stay. A scale of `1` is a
+/// sample-exact identity. Out-of-range values, an empty take and an unreadable
+/// WAV reject instead of being clamped.
+#[function(js_name = "convertVoice")]
+fn convert_voice(ctx: CallContext) -> Result<JsValue> {
+    let arg = ctx
+        .args()
+        .first()
+        .copied()
+        .ok_or_else(|| Error::new("convertVoice requires an options object"))?;
+    let input = arg.get_named("input")?.as_string()?;
+    let out = arg.get_named("out")?.as_string()?;
+    let defaults = media_voice::ConvertSpec::default();
+    let spec = media_voice::ConvertSpec {
+        formant_scale: arg.get_named("formantScale")?.as_f64().unwrap_or(f64::from(defaults.formant_scale)) as f32,
+        breath: arg.get_named("breath")?.as_f64().unwrap_or(f64::from(defaults.breath)) as f32,
+        smooth_hz: arg.get_named("smoothHz")?.as_f64().unwrap_or(f64::from(defaults.smooth_hz)) as f32,
+    };
+
+    let bytes = std::fs::read(&input).map_err(|e| Error::new(format!("io: cannot read {input}: {e}")))?;
+    let (sample_rate, frames) = decode_take(&bytes).map_err(map_domain_error)?;
+    let mono: Vec<f32> = frames.iter().map(|frame| 0.5 * (frame[0] + frame[1])).collect();
+    let converted = media_voice::convert_take(&mono, sample_rate as f32, &spec).map_err(map_domain_error)?;
+
+    if let Some(parent) = std::path::Path::new(&out).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| Error::new(format!("cannot create output directory: {e}")))?;
+        }
+    }
+    let pcm: Vec<i16> = converted.iter().map(|sample| (sample.clamp(-1.0, 1.0) * 32_767.0).round() as i16).collect();
+    media_codec::write_wav(&out, &pcm, sample_rate).map_err(map_domain_error)?;
+
+    let interleaved: Vec<f32> = converted.iter().flat_map(|sample| [*sample, *sample]).collect();
+    let level = media_harness::measure_f32(&interleaved);
+    let written = std::fs::read(&out).map_err(|e| Error::new(format!("cannot read back {out}: {e}")))?;
+    let value = serde_json::json!({
+        "out": out,
+        "bytes": written.len() as u64,
+        "sampleRate": sample_rate,
+        "frames": converted.len(),
+        "seconds": converted.len() as f64 / f64::from(sample_rate),
+        "fingerprint": fnv1a(&written),
+        "level": {
+            "peakDbfs": level.peak_db,
+            "rmsDbfs": level.rms_db,
+            "clipped": level.clipped,
+            "samples": level.samples,
+        },
+    });
+    json_to_js(ctx.env(), &value)
+}
+
+/// Decodes a WAV take at its own rate, accepting the three formats the codec reads.
+fn decode_take(bytes: &[u8]) -> std::result::Result<(u32, Vec<[f32; 2]>), media_types::Error> {
+    if let Some(wav) = media_codec::wav::parse_wav_pcm16(bytes) {
+        return Ok((wav.sample_rate, wav.frames));
+    }
+    if let Some(wav) = media_codec::wav::parse_wav_pcm24(bytes) {
+        return Ok((wav.sample_rate, wav.frames));
+    }
+    if let Some(wav) = media_codec::wav::parse_wav_f32(bytes) {
+        return Ok((wav.sample_rate, wav.frames));
+    }
+    Err(media_types::Error::invalid_input("convert input is not a readable WAV take"))
+}
+
 /// Routes a request to one declared backend under an explicit policy.
 ///
 /// Argument: `{ backends: string, request: string, policy?: string }`, all JSON
@@ -541,6 +617,7 @@ register_module![
     song_info,
     align_song,
     render_song,
+    convert_voice,
     check_voice_request,
     resolve_voice_backend,
     voice_request_fingerprint,

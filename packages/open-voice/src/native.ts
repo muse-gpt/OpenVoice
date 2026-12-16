@@ -75,6 +75,17 @@ export interface NativeWordTiming {
     text: string;
 }
 
+/** One converted take, as the native entry reports it. */
+export interface NativeConvertedVoice {
+    out: string;
+    bytes: number;
+    sampleRate: number;
+    frames: number;
+    seconds: number;
+    fingerprint: string;
+    level: { peakDbfs: number; rmsDbfs: number; clipped: number; samples: number };
+}
+
 /** One chunk of a split script, with its place on the whole-script timeline. */
 export interface NativeSynthChunk {
     text: string;
@@ -126,6 +137,8 @@ export interface NativeBinding {
     /** Exact syllable and word times of a song spec. */
     alignSong(options: { spec: string }): NativeAlignment;
     renderSong(options: { spec: string; out: string }): NativeRenderResult;
+    /** Converts the timbre of a WAV take, keeping its pitch and timing. */
+    convertVoice(options: { input: string; out: string; formantScale?: number; breath?: number; smoothHz?: number }): NativeConvertedVoice;
     checkVoiceRequest(options: { backend: string; request: string }): true;
     /** Picks one declared backend for a request under an explicit policy. */
     resolveVoiceBackend(options: { backends: string; request: string; policy?: string }): NativeRouteReport;
