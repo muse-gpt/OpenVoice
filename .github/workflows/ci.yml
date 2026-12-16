@@ -32,7 +32,7 @@ jobs:
       # Formant engine, tract, LF source and voice delivery regressions that
       # used to run inside boost.rs; they exercise this product's pinned
       # public surface.
-      - run: cargo test -p openvoice-acceptance
+      - run: cargo test --locked -p openvoice-acceptance
       - run: pnpm run build
       # The script splitter is the one remote-engine path that needs no
       # network, so the author surface is gated on every host through it.
