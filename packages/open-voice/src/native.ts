@@ -90,6 +90,7 @@ export interface NativeConvertedVoice {
 export interface NativeSynthChunk {
     text: string;
     atMs: number;
+    assetAtMs: number;
     durationMs: number;
 }
 

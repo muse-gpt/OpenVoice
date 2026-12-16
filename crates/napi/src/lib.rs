@@ -321,10 +321,14 @@ fn script_number(arg: JsValue, name: &str) -> Result<Option<f64>> {
 ///
 /// Argument: `{ text, voice, ratePercent?, wordBoundaries?, out, maxChars?, gapMs? }`.
 /// The request goes out over the workspace WebSocket stack and the returned MP3
-/// is written to `out`; word or sentence boundaries come back in absolute
-/// stream time. A refused token is retried once with the server's clock.
+/// is written to `out`; word boundaries come back in absolute time inside that
+/// written stream, so a decoded sample check lands on the same frame. A refused
+/// token is retried once with the server's clock.
 /// With `maxChars` the script is split, every chunk is synthesized with the same
-/// voice and rate, and `chunks` reports each chunk's start and measured length.
+/// voice and rate, and `chunks` reports each chunk's place on both clocks:
+/// `assetAtMs` is the offset inside the written file (no pauses) and `atMs` is
+/// the placement on the orchestration timeline (pauses included). The gap never
+/// enters the audio or the timings, so it can never be added twice.
 /// No Python and no external binary are involved.
 #[function(js_name = "synthesizeRemote")]
 fn synthesize_remote(ctx: CallContext) -> Result<JsValue> {
@@ -347,7 +351,14 @@ fn synthesize_remote(ctx: CallContext) -> Result<JsValue> {
         let chunks: Vec<serde_json::Value> = synthesis
             .chunks
             .iter()
-            .map(|chunk| serde_json::json!({ "text": chunk.text, "atMs": chunk.at_ms, "durationMs": chunk.duration_ms }))
+            .map(|chunk| {
+                serde_json::json!({
+                    "text": chunk.text,
+                    "atMs": chunk.at_ms,
+                    "assetAtMs": chunk.asset_at_ms,
+                    "durationMs": chunk.duration_ms,
+                })
+            })
             .collect();
         (synthesis.mp3, synthesis.timings, Some(chunks))
     }

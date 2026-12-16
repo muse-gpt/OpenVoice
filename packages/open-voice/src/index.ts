@@ -514,15 +514,17 @@ export interface ScriptChunk {
 export interface ScriptLimits {
     /** Maximum characters per chunk; defaults to the shared 180. */
     maxChars?: number;
-    /** Pause between chunks in milliseconds, written into the timeline only. */
+    /** Pause between chunks in milliseconds; applies to the orchestration timeline only. */
     gapMs?: number;
 }
 
-/** One synthesized chunk and its place on the whole-script timeline. */
+/** One synthesized chunk and its place on both clocks. */
 export interface SynthChunk {
     text: string;
-    /** Start in milliseconds, after the earlier chunks and pauses. */
+    /** Start in milliseconds on the orchestration timeline, pauses included. */
     atMs: number;
+    /** Start in milliseconds inside the written file, pauses excluded. */
+    assetAtMs: number;
     /** Measured length of this chunk's own audio. */
     durationMs: number;
 }
@@ -607,14 +609,15 @@ export function planNarration(text: string, limits: NarrationLimits = {}): Narra
  * Synthesizes speech through the Edge readaloud service in native Rust.
  *
  * The request goes out over the workspace WebSocket stack; the MP3 is written
- * to `out` and word boundaries come back in absolute stream time. A refused
- * token is retried once with the server's clock, and a second refusal fails —
- * nothing falls back to another voice. No Python and no external binary are
- * involved on this path.
+ * to `out` and word boundaries come back in absolute time inside that written
+ * stream. A refused token is retried once with the server's clock, and a second
+ * refusal fails — nothing falls back to another voice. No Python and no
+ * external binary are involved on this path.
  *
  * Declaring `maxChars` splits a long script: every chunk is synthesized with
- * the same voice and rate, the stream is written as one MP3 and `chunks`
- * reports where each piece starts and how long its measured audio is.
+ * the same voice and rate, the stream is written as one MP3 without inserted
+ * silence, and `chunks` reports each piece on both clocks — `assetAtMs` inside
+ * the file and `atMs` on the orchestration timeline where the pauses live.
  */
 export function synthesizeRemote(options: {
     text: string;
