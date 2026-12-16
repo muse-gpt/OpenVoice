@@ -69,6 +69,20 @@ export interface VoiceSpec {
      * instead of being padded.
      */
     words?: WordSpan[];
+    /**
+     * Breath points that push every following syllable back. Omitted renders
+     * the lyric back to back; a rest past the lyric, a non-positive length or
+     * two rests at one position is rejected.
+     */
+    rests?: Rest[];
+}
+
+/** A breath point: silence before that syllable index, in beats. */
+export interface Rest {
+    /** Syllable index the breath precedes; the syllable count is a tail rest. */
+    before: number;
+    /** Silence length in beats, 0.05..16. */
+    beats: number;
 }
 
 /** One lyric word: its text plus how many consecutive syllables it sings. */
