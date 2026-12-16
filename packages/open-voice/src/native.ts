@@ -21,6 +21,28 @@ export interface NativeSongInfo {
     syllables: number;
 }
 
+/** Raw syllable time from the native alignment entry. */
+export interface NativeSyllableTiming {
+    index: number;
+    start: number;
+    end: number;
+}
+
+/** Raw word time from the native alignment entry. */
+export interface NativeAlignedWord {
+    text: string;
+    start: number;
+    end: number;
+    first_syllable: number;
+    syllables: number;
+}
+
+export interface NativeAlignment {
+    duration_seconds: number;
+    words: NativeAlignedWord[];
+    syllables: NativeSyllableTiming[];
+}
+
 export interface NativeLevel {
     peak_dbfs: number;
     rms_dbfs: number;
@@ -70,6 +92,8 @@ export interface NativeBinding {
     codaTable(): string[];
     validateSpec(options: { spec: string }): true;
     songInfo(options: { spec: string }): NativeSongInfo;
+    /** Exact syllable and word times of a song spec. */
+    alignSong(options: { spec: string }): NativeAlignment;
     renderSong(options: { spec: string; out: string }): NativeRenderResult;
     checkVoiceRequest(options: { backend: string; request: string }): true;
     voiceRequestFingerprint(options: { backend: string; request: string }): string;

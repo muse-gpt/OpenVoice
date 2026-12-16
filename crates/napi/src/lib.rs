@@ -78,6 +78,37 @@ fn song_info(ctx: CallContext) -> Result<JsValue> {
     json_to_js(ctx.env(), &value)
 }
 
+/// Aligns the declared lyric words to exact syllable times.
+///
+/// Argument: `{ spec }` with the same JS authoring shape as `renderSong`,
+/// including optional `words: [{ text, syllables }]` that group consecutive
+/// syllables into lyric words. Synthesis is syllable driven, so the start and
+/// end of every syllable follow from `beats` and `tempoBpm` rather than from a
+/// forced alignment estimate. A word list that does not cover the lyric
+/// exactly rejects with the stable `invalid_input:` prefix instead of
+/// publishing a partial alignment.
+#[function(js_name = "alignSong")]
+fn align_song(ctx: CallContext) -> Result<JsValue> {
+    let spec = read_spec(&ctx)?;
+    let aligned = spec.align().map_err(map_domain_error)?;
+    let value = serde_json::json!({
+        "duration_seconds": aligned.duration,
+        "words": aligned.words.iter().map(|word| serde_json::json!({
+            "text": word.text,
+            "start": word.start,
+            "end": word.end,
+            "first_syllable": word.syllables.start,
+            "syllables": word.syllables.len(),
+        })).collect::<Vec<_>>(),
+        "syllables": aligned.syllables.iter().map(|syllable| serde_json::json!({
+            "index": syllable.index,
+            "start": syllable.start,
+            "end": syllable.end,
+        })).collect::<Vec<_>>(),
+    });
+    json_to_js(ctx.env(), &value)
+}
+
 /// Renders a song spec into a WAV file.
 ///
 /// Argument: `{ out: string, spec: string }` — the spec is JSON in the
@@ -417,6 +448,7 @@ register_module![
     coda_table,
     validate_spec,
     song_info,
+    align_song,
     render_song,
     check_voice_request,
     voice_request_fingerprint,

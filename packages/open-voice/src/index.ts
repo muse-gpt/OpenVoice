@@ -57,6 +57,51 @@ export interface VoiceSpec {
     volume?: number;
     /** Random seed for the breath stream (default 1). */
     seed?: number;
+    /**
+     * Lyric words as groups of consecutive syllables. Omitted means no word
+     * alignment, and a list that does not cover the lyric exactly is rejected
+     * instead of being padded.
+     */
+    words?: WordSpan[];
+}
+
+/** One lyric word: its text plus how many consecutive syllables it sings. */
+export interface WordSpan {
+    text: string;
+    syllables: number;
+}
+
+/** One syllable's exact position in the song. */
+export interface SyllableTiming {
+    index: number;
+    /** Start in seconds. */
+    start: number;
+    /** End in seconds, equal to the next syllable's start. */
+    end: number;
+}
+
+/** One word's exact position plus the syllables it covers. */
+export interface AlignedWord {
+    text: string;
+    start: number;
+    end: number;
+    /** Index of the first syllable the word covers. */
+    firstSyllable: number;
+    /** How many syllables the word covers. */
+    syllables: number;
+}
+
+/**
+ * Exact word and syllable times of a song.
+ *
+ * The numbers are derived from `beats` and `tempoBpm` rather than estimated,
+ * so a subtitle or karaoke pass gets the same times the synthesiser used.
+ */
+export interface Alignment {
+    durationSeconds: number;
+    /** Empty when the spec declares no words. */
+    words: AlignedWord[];
+    syllables: SyllableTiming[];
 }
 
 /** One vowel with its formant centres (F1, F2, F3) in Hz. */
@@ -124,6 +169,30 @@ export function validateSong(spec: VoiceSpec): true {
 export function songInfo(spec: VoiceSpec): SongInfo {
     const info = native.songInfo({ spec: JSON.stringify(spec) });
     return { durationSeconds: info.duration_seconds, syllables: info.syllables };
+}
+
+/**
+ * Aligns the lyric words to exact syllable times.
+ *
+ * Synthesis is syllable driven, so the times are derived from `beats` and
+ * `tempoBpm` instead of being estimated. An empty lyric, a word list that does
+ * not cover the lyric exactly, a zero-syllable word or an empty word text
+ * throws with an `invalid_input:`-prefixed error. A spec without `words` still
+ * returns every syllable time, with an empty word list.
+ */
+export function alignSong(spec: VoiceSpec): Alignment {
+    const aligned = native.alignSong({ spec: JSON.stringify(spec) });
+    return {
+        durationSeconds: aligned.duration_seconds,
+        words: aligned.words.map((word) => ({
+            text: word.text,
+            start: word.start,
+            end: word.end,
+            firstSyllable: word.first_syllable,
+            syllables: word.syllables,
+        })),
+        syllables: aligned.syllables,
+    };
 }
 
 /**
